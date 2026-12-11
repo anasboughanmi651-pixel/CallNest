@@ -23,20 +23,31 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      # The runner already ships the Android SDK; just accept its licenses
-      # so Gradle can download any missing platform.
       - name: Accept Android licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # If the repo holds the project as a .zip, unpack it first.
+      - name: Unzip project (if zipped)
+        run: |
+          ZIP=$(find . -maxdepth 2 -iname "*.zip" -not -path "./.git/*" | head -n 1)
+          if [ -n "$ZIP" ]; then
+            echo "Unzipping $ZIP"
+            mkdir -p "$RUNNER_TEMP/src"
+            unzip -q -o "$ZIP" -d "$RUNNER_TEMP/src"
+            echo "PROJECT_ROOT=$RUNNER_TEMP/src" >> "$GITHUB_ENV"
+          else
+            echo "PROJECT_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          fi
+
       - name: Build
         run: |
-          # Works whether the project is at the repo root or inside a sub-folder.
-          GRADLEW=$(find . -maxdepth 3 -name gradlew -not -path "*/node_modules/*" | head -n 1)
-          if [ -z "$GRADLEW" ]; then echo "gradlew not found in the repository"; ls -R | head -50; exit 1; fi
+          GRADLEW=$(find "$PROJECT_ROOT" -maxdepth 3 -name gradlew | head -n 1)
+          if [ -z "$GRADLEW" ]; then echo "gradlew not found"; ls -R "$PROJECT_ROOT" | head -60; exit 1; fi
           cd "$(dirname "$GRADLEW")"
+          echo "APP_DIR=$(pwd)" >> "$GITHUB_ENV"
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
@@ -44,6 +55,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CallNest-debug-apk
-          path: |
-            **/app/build/outputs/apk/debug/*.apk
-            app/build/outputs/apk/debug/*.apk
+          path: ${{ env.APP_DIR }}/app/build/outputs/apk/debug/*.apk
