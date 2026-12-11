@@ -33,6 +33,10 @@ jobs:
 
       - name: Build
         run: |
+          # Works whether the project is at the repo root or inside a sub-folder.
+          GRADLEW=$(find . -maxdepth 3 -name gradlew -not -path "*/node_modules/*" | head -n 1)
+          if [ -z "$GRADLEW" ]; then echo "gradlew not found in the repository"; ls -R | head -50; exit 1; fi
+          cd "$(dirname "$GRADLEW")"
           chmod +x gradlew
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
@@ -40,4 +44,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CallNest-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            **/app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/debug/*.apk
